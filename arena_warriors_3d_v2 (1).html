@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Arena Warriors 3D — Boss Battle</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111827;font-family:Arial;touch-action:none}canvas{display:block}
+#top{position:fixed;z-index:3;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:10px;color:white;text-shadow:0 2px 5px #000;pointer-events:none}
+.card{background:#091322d9;border:1px solid #9bc8ff66;border-radius:11px;padding:8px 11px;width:min(42%,230px)}
+.name{font-size:11px;letter-spacing:1px;margin-bottom:5px}.track{height:11px;border-radius:9px;background:#26364b;overflow:hidden}.fill{height:100%;width:100%;background:linear-gradient(90deg,#16b85d,#b7f46b)}
+#bossFill{background:linear-gradient(90deg,#a90d26,#ff6841)}
+#msg{position:fixed;z-index:4;top:75px;left:50%;transform:translateX(-50%);color:#fff;font-weight:bold;text-shadow:0 2px 8px #000;text-align:center;white-space:nowrap}
+#pad{position:fixed;z-index:5;bottom:15px;left:14px;display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:4px}
+button{touch-action:none;border:1px solid #ffffff77;color:#fff;background:#10243bcc;border-radius:13px;font-weight:bold;font-size:20px;box-shadow:0 3px 10px #0008}
+#up{grid-column:2}#left{grid-column:1;grid-row:2}#down{grid-column:2;grid-row:2}#right{grid-column:3;grid-row:2}
+#skills{position:fixed;z-index:5;right:14px;bottom:20px;display:flex;gap:9px;align-items:end}
+.skill{width:65px;height:65px;border-radius:50%;background:radial-gradient(circle at 35% 25%,#36d9ff,#064477);font-size:11px}
+#hit{width:78px;height:78px;background:radial-gradient(circle at 35% 25%,#ffd36b,#a22b13);font-size:13px}
+#hint{position:fixed;z-index:3;left:14px;bottom:172px;color:white;font-size:10px;text-shadow:0 2px 5px #000}
+#again{display:none;position:fixed;z-index:8;top:55%;left:50%;transform:translate(-50%,-50%);padding:14px 22px;background:#f7bb45;color:#1b1b1b;border:0;border-radius:12px}
+</style></head><body>
+<div id="top">
+ <div class="card"><div class="name">WARRIOR · LV 10</div><div class="track"><div class="fill" id="heroBar"></div></div><div class="name" id="heroStat">HP 100 / 100</div></div>
+ <div class="card"><div class="name">IRON DEMON · BOSS</div><div class="track"><div class="fill" id="bossFill"></div></div><div class="name" id="bossStat">HP 500 / 500</div></div>
+</div>
+<div id="msg">DEFEAT THE IRON DEMON</div>
+<div id="hint">Move with arrows · Get close · Attack / skill</div>
+<div id="pad"><button id="up">▲</button><button id="left">◀</button><button id="down">▼</button><button id="right">▶</button></div>
+<div id="skills"><button class="skill" id="skill">ICE<br>BLAST</button><button id="hit">SWORD<br>ATTACK</button></div>
+<button id="again" onclick="location.reload()">PLAY AGAIN</button>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8eb5d3);scene.fog=new THREE.Fog(0x8eb5d3,25,62);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,120);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe5f5ff,0x51463b,2.1));
+const sun=new THREE.DirectionalLight(0xffe7c1,3.2);sun.position.set(-8,17,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-22;sun.shadow.camera.right=22;sun.shadow.camera.top=22;sun.shadow.camera.bottom=-22;scene.add(sun);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const stone=mat(0x777b7b),edge=mat(0x333e4a),gold=mat(0xd49a36,.3,.7),heroArmor=mat(0x142e50,.35,.6),redArmor=mat(0x3c202b,.38,.7),skin=mat(0xb77e5a),leather=mat(0x292a32),ice=new THREE.MeshStandardMaterial({color:0x27dfff,emissive:0x087ba9,emissiveIntensity:2,metalness:.25,roughness:.25}),fire=new THREE.MeshStandardMaterial({color:0xff3b16,emissive:0xc51d05,emissiveIntensity:1.8});
+function add(parent,geo,material,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,material);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function block(parent,w,h,d,material,x,y,z){return add(parent,new THREE.BoxGeometry(w,h,d),material,x,y,z)}
+// arena floor with stone tile pattern
+const floor=add(scene,new THREE.CircleGeometry(17,64),mat(0x656966),0,-.18,0);floor.rotation.x=-Math.PI/2;
+for(let i=0;i<95;i++){let a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*15.5;let tile=block(scene,.8+Math.random()*1.1,.12,.7+Math.random(),i%4===0?mat(0x85847e):stone,Math.cos(a)*r,-.08,Math.sin(a)*r);tile.rotation.y=Math.random()*Math.PI}
+for(let i=0;i<36;i++){let a=i/36*Math.PI*2;let b=block(scene,2,.55,1.7,edge,Math.cos(a)*12,.05,Math.sin(a)*12);b.rotation.y=-a}
+// fortress wall, battlements, portal
+block(scene,34,4.6,1.5,edge,0,2.3,-13);
+for(let x=-15;x<=15;x+=5){block(scene,2,6,2,stone,x,3,-13);let cap=add(scene,new THREE.ConeGeometry(1.35,1.6,4),edge,x,6.8,-13);cap.rotation.y=Math.PI/4}
+const portal=new THREE.Group();portal.position.set(-9,3.2,-12.1);scene.add(portal);
+const torus=add(portal,new THREE.TorusGeometry(2.15,.22,12,48),gold,0,0,0);const portalGlow=add(portal,new THREE.CircleGeometry(1.9,48),new THREE.MeshBasicMaterial({color:0x087fff,transparent:true,opacity:.45}),0,0,-.12);
+for(let i=0;i<12;i++){let a=i/12*Math.PI*2;add(portal,new THREE.SphereGeometry(.12,8,8),ice,Math.cos(a)*2.15,Math.sin(a)*2.15,.08)}
+const pl=new THREE.PointLight(0x168cff,5,10);portal.add(pl);
+// scenery rocks + stylized trees
+for(let i=0;i<11;i++){let x=(i-5)*5.8;let hill=add(scene,new THREE.ConeGeometry(4.5,9,5),mat(0x647784),x,1,-23-Math.random()*4);hill.rotation.z=(Math.random()-.5)*.15}
+for(let i=0;i<12;i++){let x=(Math.random()-.5)*36,z=-7-Math.random()*17;add(scene,new THREE.CylinderGeometry(.2,.35,2.5,7),mat(0x59432f),x,1,z);let crown=add(scene,new THREE.IcosahedronGeometry(1.6,1),mat(0x28623e),x,2.9,z,1,1.15,1)}
+// warrior rigs: detailed armor, helmet, shoulder plates, shield, weapon, cape
+function warrior(isBoss){
+ const root=new THREE.Group(),rig=new THREE.Group();root.add(rig);
+ const armor=isBoss?redArmor:heroArmor,accent=isBoss?fire:ice;
+ add(rig,new THREE.CapsuleGeometry(.43,.72,5,10),armor,0,1.45,0);
+ block(rig,.86,.42,.2,gold,0,1.65,.32);
+ add(rig,new THREE.SphereGeometry(.29,14,12),skin,0,2.22,0);
+ const helm=add(rig,new THREE.SphereGeometry(.37,12,9,0,Math.PI*2,0,Math.PI*.58),isBoss?redArmor:gold,0,2.37,0);
+ if(isBoss){for(let s of [-1,1]){let horn=add(rig,new THREE.ConeGeometry(.16,.85,8),gold,s*.25,2.85,.02);horn.rotation.z=s*-.45}}
+ const legs=[],arms=[];
+ for(let s of [-1,1]){
+  let leg=add(rig,new THREE.CapsuleGeometry(.17,.62,4,8),edge,s*.23,.55,0);legs.push(leg);
+  add(rig,new THREE.SphereGeometry(.28,10,8),gold,s*.53,1.82,0,1.15,.8,1);
+  let arm=add(rig,new THREE.CapsuleGeometry(.14,.55,4,8),armor,s*.62,1.38,0);arms.push(arm);
+ }
+ // cape
+ const cape=add(rig,new THREE.ConeGeometry(.68,1.65,4),isBoss?mat(0x631525):mat(0x8d1425),0,1.3,-.48,1,.8,.28);cape.rotation.x=-.18;
+ // weapon
+ const weapon=new THREE.Group();weapon.position.set(.78,1.15,.15);rig.add(weapon);
+ let h=add(weapon,new THREE.CylinderGeometry(.055,.07,1.35,8),leather,0,0,0);h.rotation.z=-.2;
+ if(isBoss){let blade=add(weapon,new THREE.ConeGeometry(.34,.95,5),fire,.05,.7,0);blade.rotation.z=-Math.PI/2;blade.scale.set(1.1,1.8,.5)}
+ else{let b1=add(weapon,new THREE.ConeGeometry(.42,.9,5),ice,.25,.65,0);b1.rotation.z=-Math.PI/2;let b2=add(weapon,new THREE.ConeGeometry(.3,.65,5),ice,.25,.65,0);b2.rotation.z=Math.PI/2}
+ const shield=add(rig,new THREE.CylinderGeometry(.5,.5,.15,8),isBoss?gold:mat(0x17638a,.3,.6),-.78,1.35,.2);shield.rotation.x=Math.PI/2;
+ return {root,rig,weapon,legs,arms,cape};
+}
+const hero=warrior(false),boss=warrior(true);hero.root.position.set(0,0,5);boss.root.position.set(0,0,-3);boss.root.scale.setScalar(1.3);scene.add(hero.root,boss.root);
+const state={hp:100,bhp:500,energy:100,move:{},busy:false,done:false};const $=id=>document.getElementById(id);
+function bars(){$('heroBar').style.width=state.hp+'%';$('bossFill').style.width=(state.bhp/5)+'%';$('heroStat').textContent=`HP ${state.hp} / 100`;$('bossStat').textContent=`HP ${state.bhp} / 500`}
+function finish(win){state.done=true;$('msg').textContent=win?'BOSS DEFEATED — VICTORY!':'YOU WERE DEFEATED';$('again').style.display='block'}
+const particles=[];
+function burst(pos,color,count=18){for(let i=0;i<count;i++){let p=add(scene,new THREE.SphereGeometry(.055+Math.random()*.07,6,6),new THREE.MeshBasicMaterial({color}),pos.x,pos.y,pos.z);p.userData.v=new THREE.Vector3((Math.random()-.5)*5,Math.random()*4,(Math.random()-.5)*5);p.userData.life=.65;particles.push(p)}}
+function attack(power){if(state.done||state.busy)return;if(power&&state.energy<30){$('msg').textContent='POWER NEEDS 30 ENERGY';return}if(power)state.energy-=30;state.busy=true;hero.weapon.rotation.z=-1.8;hero.rig.rotation.y=-.35;
+ const d=hero.root.position.distanceTo(boss.root.position);
+ if(d<3.7){state.bhp=Math.max(0,state.bhp-(power?95:42));bars();burst(boss.root.position.clone().add(new THREE.Vector3(0,1.7,0)),power?0x28ddff:0xffb34d,power?34:18);boss.rig.rotation.x=-.25;if(state.bhp===0)finish(true)}
+ else $('msg').textContent='GET CLOSER TO THE BOSS';
+ setTimeout(()=>{hero.weapon.rotation.z=0;hero.rig.rotation.y=0;boss.rig.rotation.x=0;state.busy=false;if(!state.done)$('msg').textContent='DEFEAT THE IRON DEMON'},450)}
+$('hit').onpointerdown=e=>{e.preventDefault();attack(false)};$('skill').onpointerdown=e=>{e.preventDefault();attack(true)};
+const key={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};
+addEventListener('keydown',e=>{if(key[e.key])state.move[key[e.key]]=true;if(e.code==='Space')attack(false)});addEventListener('keyup',e=>{if(key[e.key])state.move[key[e.key]]=false});
+for(let k of ['up','down','left','right']){let el=$(k);el.onpointerdown=e=>{e.preventDefault();state.move[k]=true;el.setPointerCapture(e.pointerId)};['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>state.move[k]=false))}
+const clock=new THREE.Clock();let bossClock=0;
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+ if(!state.done){
+  let x=(state.move.right?1:0)-(state.move.left?1:0),z=(state.move.down?1:0)-(state.move.up?1:0),moving=x||z;
+  if(moving){let n=Math.hypot(x,z);x/=n;z/=n;hero.root.position.x+=x*4.2*dt;hero.root.position.z+=z*4.2*dt;hero.root.rotation.y=Math.atan2(x,z);hero.legs[0].rotation.x=Math.sin(t*10)*.6;hero.legs[1].rotation.x=-Math.sin(t*10)*.6}else hero.legs.forEach(l=>l.rotation.x=0);
+  hero.root.position.x=THREE.MathUtils.clamp(hero.root.position.x,-10,10);hero.root.position.z=THREE.MathUtils.clamp(hero.root.position.z,-9,11);
+  let dir=hero.root.position.clone().sub(boss.root.position),d=dir.length();
+  if(d>2.15){dir.normalize();boss.root.position.addScaledVector(dir,1.55*dt);boss.root.rotation.y=Math.atan2(dir.x,dir.z)}
+  else{bossClock+=dt;if(bossClock>1.2){bossClock=0;state.hp=Math.max(0,state.hp-8);bars();burst(hero.root.position.clone().add(new THREE.Vector3(0,1.2,0)),0xff653d,7);if(state.hp===0)finish(false)}}
+  hero.rig.position.y=moving?Math.abs(Math.sin(t*10))*.07:Math.sin(t*2)*.025;boss.rig.position.y=Math.sin(t*2.5)*.04;state.energy=Math.min(100,state.energy+dt*8);$('skill').innerHTML='ICE<br>'+Math.floor(state.energy)+'%';
+ }
+ for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.position.addScaledVector(p.userData.v,dt);p.userData.v.y-=5*dt;p.userData.life-=dt;if(p.userData.life<=0){scene.remove(p);particles.splice(i,1)}}
+ portalGlow.material.opacity=.28+Math.sin(t*2)*.12;torus.rotation.z=t*.15;
+ const look=new THREE.Vector3(hero.root.position.x,1.3,hero.root.position.z-1.5),cam=new THREE.Vector3(hero.root.position.x,7.6,hero.root.position.z+10.5);camera.position.lerp(cam,.075);camera.lookAt(look);
+ renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
